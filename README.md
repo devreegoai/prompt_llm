@@ -1,4 +1,18 @@
-# prompt_llm
+# prompt_llm is now prollm
+
+**This is the last release under this name.** Development continues as [`prollm`](https://pypi.org/project/prollm/),
+with the same commands and options:
+
+```sh
+pipx uninstall prompt_llm    # or: pip uninstall prompt_llm
+pipx install prollm          # or: pip install prollm
+prollm "Hello"
+```
+
+Your profiles in `~/.prompt_llm` are found automatically. If you set `PROMPT_LLM_HOME`, call it `PROLLM_HOME` from now on.
+
+Staying on `prompt_llm`? Use 0.3.0: earlier versions could send a key such as `OPENAI_API_KEY` to the server in a
+profile's custom `base_url`.
 
 ## Version
 ### 0.3.0

@@ -320,6 +320,15 @@ class MiscTests(CLITestCase):
         self.assertIn("anthropic   ANTHROPIC_API_KEY", out)
         self.assertIn("alias: claude", out)
 
+    def test_rename_notice_is_only_for_terminals(self):
+        self.assertEqual(self.run_cli("version"), (0, __version__ + "\n", ""))
+        out, err = io.StringIO(), io.StringIO()
+        err.isatty = lambda: True
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", err):
+            cli.main(["version"])
+        self.assertEqual(out.getvalue(), __version__ + "\n")
+        self.assertIn("pip install prollm", err.getvalue())
+
     def test_help_without_args(self):
         self.assertIn("usage: prompt_llm", self.run_cli()[1])
 

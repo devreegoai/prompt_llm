@@ -365,6 +365,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         parser.print_help()
         return 0
 
+    # Only for people: scripts that capture stderr should not see it.
+    if sys.stderr is not None and sys.stderr.isatty():
+        print("Note: prompt_llm is now prollm and gets no more updates. Switch with: pip install prollm", file=sys.stderr)
+
     try:
         return args.func(args)
     except (CLIError, LLMError, profiles.ProfileError) as e:
