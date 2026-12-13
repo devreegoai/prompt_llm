@@ -1,7 +1,7 @@
 # prompt_llm
 
 ## Version
-### 0.2.0
+### 0.3.0
 
 Prompt LLMs from the command line. **Zero dependencies**: pure Python standard library, about 40 KB installed.
 Every provider is included in the base install, so there are no extras to pick.
@@ -35,7 +35,8 @@ prompt_llm chat                               # interactive chat with history
 prompt_llm Explain monads in one sentence           # quotes are optional
 prompt_llm -m gpt-5 -t 0.2 "Name a color"           # per-call overrides
 git diff | prompt_llm                               # piped input becomes the prompt
-git diff | prompt_llm "Write a commit message:" -   # '-' inserts stdin into the prompt
+git diff | prompt_llm Write a commit message        # piped input is appended to the prompt
+git diff | prompt_llm "Review" - "Be brief."        # '-' puts it somewhere else
 prompt_llm "Review this code" -f app.py -f util.py  # attach files
 prompt_llm -p work "Hello"                          # use a specific profile
 prompt_llm ask "profile of a cat"                   # use `ask` when the prompt starts with a command word
@@ -116,7 +117,8 @@ prompt_llm profile rm work
 
 The first profile you save becomes the default. A profile's `api_key`, `model` and `base_url`
 are only used with that profile's provider, so a key is never sent to another provider
-(`prompt_llm -p work -P groq ...` uses `GROQ_API_KEY`).
+(`prompt_llm -p work -P groq ...` uses `GROQ_API_KEY`). Keys from environment variables are only sent to
+the provider's own server: a profile with a custom `base_url` needs its own `api_key` if the server wants one.
 
 ### Local and custom endpoints
 
@@ -143,6 +145,12 @@ prompt_llm profile save lmstudio --provider openai --base-url http://localhost:1
 | NVIDIA NIM | `nvidia` | `NVIDIA_API_KEY` | `meta/llama-3.3-70b-instruct` |
 | Ollama (local) | `ollama` | none | `llama3.2` |
 
+## Upgrading from 0.2.x
+
+- Environment keys such as `OPENAI_API_KEY` are no longer sent to a custom `base_url`. If your proxy or gateway
+  relied on that, save the key: `prompt_llm profile save NAME --api-key ...`.
+- Piped input is now appended to the prompt; before, it was ignored unless you added `-`.
+
 ## Upgrading from 0.1.x
 
 - `config-*` commands are replaced by `profile` commands. Your old `~/.prompt_llm/config.json`
@@ -162,7 +170,7 @@ PYTHONPATH=src python -m unittest discover -s tests
 Releases are published to PyPI by `.github/workflows/release.yml` using trusted publishing:
 
 1. Bump `__version__` in `src/prompt_llm/__init__.py` and the version at the top of this README, then commit and push.
-2. Create a GitHub release with a matching tag: `gh release create v0.2.1 --generate-notes`
+2. Create a GitHub release with a matching tag: `gh release create v0.3.1 --generate-notes`
 
 The workflow runs the tests, checks that the tag matches the package version, builds and uploads.
 To publish an existing tag, run the workflow manually: Actions → Release → Run workflow, then enter the tag.

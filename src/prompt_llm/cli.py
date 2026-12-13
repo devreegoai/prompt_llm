@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import stat
 import sys
 from typing import List, Optional
+from urllib.parse import urlsplit
 
 from . import __version__, profiles
 from .providers import ALIASES, DEFAULT_TIMEOUT, PROVIDERS, LLMError, Result, complete, get_provider, normalize_tools, stream
@@ -31,11 +33,23 @@ def _read_file(path: str) -> str:
         raise CLIError(f"Cannot read {path}: {e.strerror}") from None
 
 
+def _has_piped_input() -> bool:
+    """Only a pipe or a file counts: reading any other non-terminal stdin could wait forever."""
+    try:
+        mode = os.fstat(sys.stdin.fileno()).st_mode
+    except (AttributeError, OSError, ValueError):
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISREG(mode)
+
+
 def _build_prompt(words: List[str], files: List[str]) -> str:
-    """Join prompt words ('-' inserts stdin; no words with piped input reads stdin) and append files."""
+    """Join prompt words and append piped input and files; '-' puts the piped input there instead."""
     if not words and sys.stdin is not None and not sys.stdin.isatty():
         words = ["-"]
+    piped = sys.stdin.read().strip() if words and "-" not in words and _has_piped_input() else ""
     prompt = " ".join(sys.stdin.read() if word == "-" else word for word in words).strip()
+    if piped:
+        prompt += f"\n\n{piped}"
     for path in files:
         prompt += f"\n\n{path}:\n```\n{_read_file(path).rstrip()}\n```"
     return prompt.strip()
@@ -48,6 +62,11 @@ def _load_tools(path: str) -> List[dict]:
         raise CLIError(f"Invalid tools file {path}: {e}") from None
 
 
+def _same_server(url: str, other: str) -> bool:
+    a, b = urlsplit(url), urlsplit(other)
+    return (a.scheme, a.netloc.lower()) == (b.scheme, b.netloc.lower())
+
+
 def _settings(args: argparse.Namespace) -> dict:
     """Resolve request settings: command line option > profile > environment > provider default."""
     _, profile = profiles.get(args.profile)
@@ -55,8 +74,11 @@ def _settings(args: argparse.Namespace) -> dict:
     # api_key, model and base_url belong to the profile's provider and must not leak to another one.
     own = profile if get_provider(profile.get("provider") or "openai") is provider else {}
 
-    api_key = args.api_key or own.get("api_key") or (os.environ.get(provider.env_var) if provider.env_var else None)
     base_url = own.get("base_url")
+    api_key = args.api_key or own.get("api_key")
+    # A key from the environment is only for the provider's own server, never for a custom base_url.
+    if not api_key and provider.env_var and (not base_url or _same_server(base_url, provider.base_url)):
+        api_key = os.environ.get(provider.env_var)
     if not api_key and provider.env_var and not base_url:
         raise CLIError(
             f"No API key for {provider.name}. Set {provider.env_var}, pass --api-key, or save it in a profile: "
@@ -259,7 +281,7 @@ def _request_options(p: argparse.ArgumentParser) -> None:
 
 def _add_ask(sub, name: str, **kwargs) -> argparse.ArgumentParser:
     p = sub.add_parser(name, description="Send a prompt and print the response.", **kwargs)
-    p.add_argument("prompt", nargs="*", help="prompt text; '-' inserts stdin (piped input is read when no text is given)")
+    p.add_argument("prompt", nargs="*", help="prompt text; piped input is appended, or inserted where you put '-'")
     p.add_argument("-f", "--file", action="append", default=[], metavar="PATH", help="append a text file to the prompt (repeatable)")
     p.add_argument("--tools", metavar="PATH", help="JSON file with tool definitions; tool calls are printed as JSON")
     p.add_argument("-o", "--out", metavar="PATH", help="write the output to a file (.json files get --json output)")

@@ -188,6 +188,27 @@ class AskTests(CLITestCase):
         self.assertEqual(code, 1)
         self.assertIn("overloaded", err)
 
+    @mock.patch("urllib.request.urlopen", side_effect=openai_reply())
+    def test_environment_key_is_not_sent_to_a_custom_server(self, urlopen):
+        os.environ["OPENAI_API_KEY"] = "sk-env"
+        for url in ("http://127.0.0.1:1234/v1", "https://api.openai.com.evil.test/v1", "http://api.openai.com/v1"):
+            self.run_cli("profile", "save", "p", "--base-url", url)
+            self.assertEqual(self.run_cli("-p", "p", "hi")[0], 0)
+            self.assertIsNone(self.sent(urlopen)[0].get_header("Authorization"), url)
+        self.run_cli("profile", "save", "p", "--base-url", "https://api.openai.com/v1/")
+        self.run_cli("-p", "p", "hi")
+        self.assertEqual(self.sent(urlopen)[0].get_header("Authorization"), "Bearer sk-env")
+        self.run_cli("profile", "save", "p", "--base-url", "http://127.0.0.1:1234/v1", "--api-key", "own")
+        self.run_cli("-p", "p", "hi")
+        self.assertEqual(self.sent(urlopen)[0].get_header("Authorization"), "Bearer own")
+
+    def test_piped_input_is_appended(self):
+        path = Path(self.cwd.name) / "in.txt"
+        path.write_text("a diff\n")
+        for words, expected in ((["Summarize"], "Summarize\n\na diff"), (["Read", "-", "now"], "Read a diff\n now")):
+            with open(path) as f, mock.patch("sys.stdin", f):
+                self.assertEqual(cli._build_prompt(words, []), expected)
+
     def test_missing_api_key(self):
         code, _, err = self.run_cli("hi")
         self.assertEqual(code, 1)
